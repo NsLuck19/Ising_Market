@@ -61,17 +61,21 @@ int main()
 
      // Run lengths and seeds
     const std::size_t n_burns {10000};
-    const std::size_t n_sweeps {10000};
+    const std::size_t n_sweeps {100000};
     const unsigned int n_seeds {5};
     const unsigned int base_seed {11037};
 
 
-    const std::vector<double> alphas {0.0, 1.0, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0};
+    //const std::vector<double> alphas {0.0, 1.0, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0};
+    const std::vector<double> alphas_100000 {2.4, 2.6, 2.8, 3.0};
 
-    std::filesystem::create_directories("events");
-    std::filesystem::create_directories("series");
 
-    if (!write_summary_header("scan_summary.csv"))
+    std::filesystem::create_directories("events_100000");
+    std::filesystem::create_directories("series_100000");
+    //std::filesystem::create_directories("events");
+    // std::filesystem::create_directories("series");
+
+    if (!write_summary_header("scan_summary_100000.csv"))
     {
         std::cerr << "cannot create summary\n";
         return 1;
@@ -79,7 +83,7 @@ int main()
 
     std::cout << "L=" << L << " J=" << J << " h=" << h << " T=" << T << " beta=" << beta << '\n';
 
-    for (double alpha : alphas)
+    for (double alpha : alphas_100000)
     {
         for (unsigned int s {}; s < n_seeds; ++s)
         {
