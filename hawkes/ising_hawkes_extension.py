@@ -22,6 +22,8 @@ Put this file and hawkes.py in the same folder (e.g. the Ising_Market repository
                                                       #  or give --events-dir PATH)
 
 Outputs: extension_results.csv and fig_extension.png (fitted n against the scanned coupling).
+Use --name to keep runs apart, e.g. --name extension_100k saves
+extension_100k_results.csv and fig_extension_100k.png.
 """
 import argparse
 import glob
@@ -80,7 +82,7 @@ def run_scan(values, param, args):
             m = simulate(args.L, J, alpha, T, args.sweeps, args.burn, 1000 + seed)
             ev = events_from_m(m)
             f = fit_events(ev, float(len(m)), rng)
-            row = {param: v, "seed": seed, "events": len(ev), "mean_abs_m": np.abs(m).mean(),
+            row = {param: v, "seed": seed, "window": len(m), "events": len(ev), "mean_abs_m": np.abs(m).mean(),
                    "n": f["n"] if f else np.nan, "decay_time": 1 / f["beta"] if f else np.nan,
                    "ks_p": f["ks_p"] if f else np.nan}
             rows.append(row)
@@ -111,7 +113,7 @@ def run_repo(args):
             window = float(re.search(r"Window=(\d+)", fh.read()).group(1))
         ev = np.atleast_1d(np.loadtxt(path, comments="#", ndmin=1))
         f = fit_events(ev, window, rng)
-        row = {param: float(match.group(2)), "seed": int(match.group(3)), "events": len(ev),
+        row = {param: float(match.group(2)), "seed": int(match.group(3)), "window": int(window), "events": len(ev),
                "n": f["n"] if f else np.nan, "decay_time": 1 / f["beta"] if f else np.nan,
                "ks_p": f["ks_p"] if f else np.nan}
         rows.append(row)
@@ -124,22 +126,40 @@ def run_repo(args):
     return df, param
 
 
-def plot(df, param, args):
+def plot(df, param, args, fig_path="fig_extension.png"):
     """Top: every run's fitted n with the median. Bottom: fraction of runs in the bursty
     state (n > 0.5), since near the transition runs split into n ~ 0 or n ~ 1, which a
-    mean with error bars would hide."""
-    df = df.dropna(subset=["n"])
+    mean with error bars would hide. Runs of different lengths get different markers."""
+    df = df.dropna(subset=["n"]).copy()
+    if "window" not in df:
+        df["window"] = 0
     vals = np.sort(df[param].unique())
+    windows = sorted(df["window"].unique())
+    styles = [dict(marker="o", color="C0", face="C0"), dict(marker="s", color="C1", face="none"),
+              dict(marker="^", color="C2", face="none")]
+    label = lambda w: f"{w:,} sweeps" if w else "runs"
     jit = np.random.default_rng(1).uniform(-0.04, 0.04, len(df)) * (vals.max() - vals.min()) / 8
+    df["x"] = df[param] + jit
     fig, ax = plt.subplots(2, 1, figsize=(6.5, 5.5), sharex=True, gridspec_kw={"height_ratios": [2.2, 1]})
-    ax[0].scatter(df[param] + jit, df["n"], s=16, alpha=0.6, color="C0", label="individual runs")
+    for w, st in zip(windows, styles):
+        sub = df[df["window"] == w]
+        ax[0].scatter(sub["x"], sub["n"], s=22, marker=st["marker"], facecolors=st["face"],
+                      edgecolors=st["color"], alpha=0.8, label=label(w))
     ax[0].plot(vals, df.groupby(param)["n"].median().loc[vals], "-", color="C3", lw=1.2, label="median")
     ax[0].axhline(1, color="k", ls="--", lw=0.8)
     ax[0].set(ylabel="fitted branching ratio n", ylim=(-0.05, 1.05),
               title="Hawkes branching ratio of simulated market events")
     ax[0].legend(fontsize=8, loc="center right")
     frac = df.assign(bursty=df["n"] > 0.5).groupby(param)["bursty"].mean().loc[vals]
-    ax[1].bar(vals, frac, width=0.6 * np.min(np.diff(vals)) if len(vals) > 1 else 0.5, color="C1")
+    win_of = df.groupby(param)["window"].max().loc[vals]
+    width = 0.6 * np.min(np.diff(vals)) if len(vals) > 1 else 0.5
+    for w, st in zip(windows, styles):
+        mask = (win_of == w).to_numpy()
+        ax[1].bar(vals[mask], frac.to_numpy()[mask], width=width, color=st["color"],
+                  hatch=None if st["face"] != "none" else "//", edgecolor="white" if st["face"] != "none" else st["color"],
+                  fill=st["face"] != "none", label=label(w))
+    if len(windows) > 1:
+        ax[1].legend(fontsize=8, loc="center right")
     ax[1].set(ylabel="fraction of runs\nwith n > 0.5", ylim=(0, 1.05))
     if param == "J":
         Jc = 0.5 * np.log(1 + np.sqrt(2))
@@ -149,8 +169,8 @@ def plot(df, param, args):
     else:
         ax[1].set(xlabel=rf"global coupling $\alpha$ (J = {args.J}, T = {args.T})")
     plt.tight_layout()
-    plt.savefig("fig_extension.png", dpi=200)
-    print("Saved fig_extension.png")
+    plt.savefig(fig_path, dpi=200)
+    print(f"Saved {fig_path}")
 
 
 if __name__ == "__main__":
@@ -164,6 +184,8 @@ if __name__ == "__main__":
     ap.add_argument("--sweeps", type=int, default=20000)
     ap.add_argument("--burn", type=int, default=5000)
     ap.add_argument("--events-dir", default=None, help="folder of event files for --mode repo")
+    ap.add_argument("--name", default="extension",
+                    help="output name: saves <name>_results.csv and fig_<name>.png")
     args = ap.parse_args()
     if args.quick:
         args.seeds, args.sweeps, args.burn = 2, 10000, 2000
@@ -176,6 +198,7 @@ if __name__ == "__main__":
     else:
         vals = [0, 1, 2, 3, 4, 5, 6, 8] if not args.quick else [0, 2, 4, 6]
         df, param = run_scan(vals, "alpha", args), "alpha"
-    df.to_csv("extension_results.csv", index=False)
-    print("Saved extension_results.csv")
-    plot(df, param, args)
+    csv_path, fig_path = f"{args.name}_results.csv", f"fig_{args.name}.png"
+    df.to_csv(csv_path, index=False)
+    print(f"Saved {csv_path}")
+    plot(df, param, args, fig_path)
