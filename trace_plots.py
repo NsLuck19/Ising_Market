@@ -2,6 +2,8 @@ import os
 import matplotlib.pyplot as plt
 import pandas as pd
 
+T_MAX= 10000
+
 # (alpha as written in the file name, seed). If other plots are needed, i can just change/add any (alpha,seed) combos when needed
 runs = [('0.000000', 11037), ('2.400000', 11037), ('2.800000', 11037),
         ('2.800000', 11041), ('5.000000', 11037)]
@@ -18,12 +20,12 @@ for ax, (a, seed) in zip(axes, runs):
     ax.set_ylabel(f'alpha={float(a):g}, seed {seed}')
 
     if float(a) == 0:
-        ax.set_ylim(-1,1)
+        ax.set_ylim(0.5,1.5)
 
     else:
         ax.set_ylim(-0.15, 0.6)
 
+axes[-1].set_xlim(0, T_MAX)
 axes[-1].set_xlabel('sweep')
 plt.tight_layout()
 plt.savefig('fig_m_traces.png', dpi=150)
-
